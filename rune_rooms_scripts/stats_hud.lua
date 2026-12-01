@@ -1,3 +1,4 @@
+-- Rewritten to use some logic from FoundHUDHelper and offset placement logic from Planetarium Chance
 local HudStat = {}
 
 local font = Font("font/luaminioutlined.fnt")
@@ -8,48 +9,22 @@ HudSprite.Color = Color(1, 1, 1, 0.5)
 HudSprite:Stop(true)
 HudSprite:SetFrame("Idle", 8)
 
-local initialOffest = Vector(0, 0)
-local previousChance = 0
-local currentChance = 0
+local PreviousChance = 0
+local CurrentChance = 0
 
-local statMaxDuration = 150
+local StatMaxDuration = 150
 
-local statColor = {
+local StatColor = {
 	Normal = KColor(1, 1, 1, 0.5),
 	Positive = KColor(0, 1, 0, 0),
 	Negative = KColor(1, 0, 0, 0),
 }
 
---[[local element = FoundHUDHelper:Register(RuneRooms, HudSprite, -10)
-element.Sprite:Stop(true)
-element.Sprite:SetFrame("Idle", 8)
-
-
-function HudStat:OldRender()
-	element.Visible = (
-		(RuneRooms:RoomsUnlocked() or RuneRooms.Helpers:IsDebugEnabled()) and not RuneRooms.Game:IsGreedMode()
-	) and RuneRooms:ShowIcon()
-
-	local currentChance = RuneRooms.API:GetRoomSpawnChance() * 100
-
-	if not RuneRooms.API:CanSpawnRuneRoom() then
-		currentChance = 0
+local function InverseLerp(a, b, t)
+	if (b - a) == 0 then
+		b = b + 0.01
 	end
-	element.PrimaryText = FoundHUDHelper:GetFormattedPercentage(currentChance)
-	previousChance = previousChance or currentChance
-
-	if previousChance ~= currentChance then
-		local diff = currentChance - previousChance
-		local color = diff > 0 and FoundHUDHelper.COLOR_STAT_CHANGE_POSITIVE
-			or FoundHUDHelper.COLOR_STAT_CHANGE_NEGATIVE
-		local index = FoundHUDHelper:GetIndex(element)
-		FoundHUDHelper:DisplayStatChange(index, FoundHUDHelper:GetFormattedPercentage(diff, true), color)
-		previousChance = currentChance
-	end
-end]]
-
-local function Lerp(a, b, t)
-	return a + (b - a) * t
+	return (t - a) / (b - a)
 end
 
 local function FormatDifferenceString(diff)
@@ -62,63 +37,64 @@ end
 
 local stats_change = {}
 
-function HudStat:UpdateChance(isStarted)
+function HudStat:Update()
 	if not RuneRooms.API:CanSpawnRuneRoom() then
-		currentChance = 0
+		CurrentChance = 0
 	else
-		currentChance = RuneRooms.API:GetRoomSpawnChance() * 100
+		CurrentChance = RuneRooms.API:GetRoomSpawnChance() * 100
 	end
 
-	if currentChance ~= previousChance then
+	if CurrentChance ~= PreviousChance then
 		if stats_change.lifespan ~= nil then
-			if stats_change.previous == currentChance then
+			if stats_change.previous == CurrentChance then -- vanilla behavior
 				stats_change = {}
 			else
-				stats_change.difference = currentChance - stats_change.difference
+				stats_change.difference = CurrentChance - stats_change.difference
 				local a = stats_change.color.Alpha
-				stats_change.color = stats_change.difference > 0 and statColor.Positive or statColor.Negative
+				stats_change.color = stats_change.difference > 0 and StatColor.Positive or StatColor.Negative
 				stats_change.color.Alpha = a
 			end
 		else
-			local difference = currentChance - previousChance
+			local difference = CurrentChance - PreviousChance
 			stats_change = {
-				previousChance = previousChance,
+				previous = PreviousChance,
 				difference = difference,
 				lifespan = 0,
-				offset = Vector(16, 0),
-				color = difference > 0 and statColor.Positive or statColor.Negative,
+				offsetX = 0,
+				color = difference > 0 and StatColor.Positive or StatColor.Negative,
 			}
 		end
-		previousChance = currentChance
+		PreviousChance = CurrentChance
 	end
 
 	if stats_change.lifespan ~= nil then
-		if stats_change.lifespan >= 0 and stats_change.lifespan < statMaxDuration then
+		if stats_change.lifespan >= 0 and stats_change.lifespan < StatMaxDuration then
+			local alpha = 1
 			stats_change.lifespan = stats_change.lifespan + 1
-			if stats_change.lifespan < 30 then
-				stats_change.color.Alpha = Lerp(stats_change.color.Alpha, 0.5, 0.0155 * stats_change.lifespan)
-				stats_change.offset.X = Lerp(stats_change.offset.X, 30, 0.032 * stats_change.lifespan)
-			elseif stats_change.lifespan > statMaxDuration - 30 then
-				stats_change.color.Alpha =
-					Lerp(stats_change.color.Alpha, 0, 0.005 * (stats_change.lifespan - (statMaxDuration - 30)))
+			if stats_change.lifespan < 15 then
+				alpha = InverseLerp(0, 15, stats_change.lifespan)
+				stats_change.offsetX = 30 + ((1 - alpha) ^ 2) * -20
+			elseif stats_change.lifespan > StatMaxDuration - 30 then
+				alpha = InverseLerp(StatMaxDuration, StatMaxDuration - 30, stats_change.lifespan)
 			end
-			if stats_change.lifespan >= statMaxDuration then
+			stats_change.color.Alpha = alpha * 0.5
+			if stats_change.lifespan >= StatMaxDuration then
 				stats_change = {}
 			end
 		end
 	end
 end
-RuneRooms:AddCallback(ModCallbacks.MC_POST_UPDATE, HudStat.UpdateChance)
+RuneRooms:AddCallback(ModCallbacks.MC_POST_UPDATE, HudStat.Update)
+RuneRooms:AddCallback(ModCallbacks.MC_PRE_GAME_EXIT, function()
+	stats_change = {}
+end)
 RuneRooms:AddCallback(ModCallbacks.MC_POST_GAME_STARTED, function(isStarted)
 	stats_change = {}
-	HudStat:UpdateChance()
+	HudHelper.PopulateHUDPlayers() -- Popuating HUD to avoid errors
+	HudStat:Update()
 end)
 
 local hud_shifts = {
-	bombs = 0,
-	poops = 0,
-	bethany_red = 0,
-	bethany_blue = 0,
 	coop = 0,
 	esau = 0,
 	duality = 0,
@@ -135,68 +111,61 @@ function HudStat:Render()
 	end
 
 	local players = HudHelper.GetHUDPlayers()
-	if #players == 0 then
+	if #players == 0 then -- double check to avoid errors
 		HudHelper.PopulateHUDPlayers()
+		players = HudHelper.GetHUDPlayers()
+		HudStat:Update()
 	end
+
 	local xOffset, yOffset = 0, 0
 
-	if not PlayerManager.AnyoneIsPlayerType(PlayerType.PLAYER_BLUEBABY_B) then
-		hud_shifts.bombs = 1
-	else
-		hud_shifts.poops = 1
-		for i, player in ipairs(players) do
-			if player:GetPlayerType() ~= PlayerType.PLAYER_BLUEBABY_B then
-				hud_shifts.bombs = 1
-				break
-			end
-		end
-	end
-	hud_shifts.esau = players[1]:GetPlayerType() == PlayerType.PLAYER_JACOB
-	hud_shifts.coop = not hud_shifts.esau and #players > 1
-	hud_shifts.bethany_blue = PlayerManager.AnyoneIsPlayerType(PlayerType.PLAYER_BETHANY) and 1 or 0
-	hud_shifts.bethany_red = PlayerManager.AnyoneIsPlayerType(PlayerType.PLAYER_BETHANY_B) and 1 or 0
+	-- Hud Helper does heavy lifting so only coop and duality shifts are needed
+	hud_shifts.coop = #players > 1
 	hud_shifts.duality = PlayerManager.AnyoneHasCollectible(CollectibleType.COLLECTIBLE_DUALITY)
 
-	local shifts = hud_shifts.bombs + hud_shifts.poops + hud_shifts.bethany_blue + hud_shifts.bethany_red - 1
-	yOffset = 11 * shifts - 1
-
-	if hud_shifts.esau then
-		yOffset = yOffset + 30
-	elseif hud_shifts.coop then
+	if hud_shifts.coop or hud_shifts.duality then
+		yOffset = yOffset + 2
+	end
+	if RuneRooms.Game.Difficulty > 0 or RuneRooms.Game:AchievementUnlocksDisallowed() then
 		yOffset = yOffset + 16
+	end
+
+	if Options.StatHUDPlanetarium and RuneRooms.PGD:Unlocked(Achievement.PLANETARIUMS) then
+		yOffset = yOffset + 10
+		-- Greed Chance compatibility
+		if GreedChanceModForConfigMenu and not GreedChanceModForConfigMenu.storage.MCMLocationDown then
+			if GreedChanceModForConfigMenu.storage.MCMCurrentChance then
+				yOffset = yOffset + 12
+			end
+			if GreedChanceModForConfigMenu.storage.MCMNextChance then
+				yOffset = yOffset + 12
+			end
+		end
+	else -- I hate this offset shit
+		yOffset = yOffset - 2
+		if hud_shifts.coop then
+			yOffset = yOffset - 1
+		end
 		if hud_shifts.duality then
-			yOffset = yOffset - 2
+			yOffset = yOffset + 1
 		end
 	end
-	if hud_shifts.duality then
-		yOffset = yOffset - 12
-	end
 
-	if RuneRooms.Game.Difficulty > 0 or RuneRooms.Game:AchievementUnlocksDisallowed() then
-		yOffset = 16
-	end
-	
-	if Options.StatHUDPlanetarium and RuneRooms.PGD:Unlocked(Achievement.PLANETARIUMS) then
-		initialOffest.Y = 10
-	else
-		initialOffest.Y = -2
-	end
-
-	HudSprite.Offset.X, HudSprite.Offset.Y = initialOffest.X + xOffset, initialOffest.Y + yOffset
+	HudSprite.Offset.X, HudSprite.Offset.Y = xOffset, yOffset
 
 	local pos = HudHelper.RenderHUDIcon(HudSprite, HudHelper.IconType.STAT)
 	if pos ~= nil then
 		font:DrawString(
-			string.format("%.1f%%", currentChance),
+			string.format("%.1f%%", CurrentChance),
 			pos.X + HudSprite.Offset.X + 16,
 			pos.Y + HudSprite.Offset.Y + 1,
-			statColor.Normal
+			StatColor.Normal
 		)
 		if stats_change.lifespan ~= nil then
 			font:DrawString(
 				FormatDifferenceString(stats_change.difference),
-				pos.X + HudSprite.Offset.X + 16 + stats_change.offset.X,
-				pos.Y + HudSprite.Offset.Y + 1 + stats_change.offset.Y,
+				pos.X + HudSprite.Offset.X + 16 + stats_change.offsetX,
+				pos.Y + HudSprite.Offset.Y + 1,
 				stats_change.color
 			)
 		end
