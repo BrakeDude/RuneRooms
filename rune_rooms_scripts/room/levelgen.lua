@@ -162,14 +162,7 @@ function LevelGen:PlaceRoom()
 						local room = level:TryPlaceRoom(roomconf, gridIndex, -1, seed, false, false)
 						placingroom = false
 						if room then
-							local t = {
-								Shape = room.Data.Shape,
-								PermanentIcons = { RuneRooms.Constants.RUNE_ROOM_ICON },
-								Position = MinimapAPI:GridIndexToVector(room.SafeGridIndex),
-								Descriptor = room,
-								Type = room.Data.Type,
-							}
-							MinimapAPI:AddRoom(t)
+							RuneRooms:ReplaceRuneDoorSprites()
 							return
 						end
 					end

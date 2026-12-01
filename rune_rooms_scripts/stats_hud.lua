@@ -3,11 +3,12 @@ local HudStat = {}
 
 local font = Font("font/luaminioutlined.fnt")
 
-local HudSprite = Sprite("gfx/ui/hudstats2.anm2", true)
+local RUNE_ROOM_ICON_ANM2 = "gfx/ui/rune_room_icon.anm2"
+local HudSprite = Sprite(RUNE_ROOM_ICON_ANM2, true)
 HudSprite.Color = Color(1, 1, 1, 0.5)
---HudSprite.Offset = Vector(-8, -8)
+HudSprite.Scale = Vector(1.5, 1.5)
 HudSprite:Stop(true)
-HudSprite:SetFrame("Idle", 8)
+HudSprite:SetFrame("Idle", 0)
 
 local PreviousChance = 0
 local CurrentChance = 0
@@ -117,7 +118,7 @@ function HudStat:Render()
 		HudStat:Update()
 	end
 
-	local xOffset, yOffset = 0, 0
+	local xOffset, yOffset = -2, 0
 
 	-- Hud Helper does heavy lifting so only coop and duality shifts are needed
 	hud_shifts.coop = #players > 1
@@ -151,21 +152,21 @@ function HudStat:Render()
 		end
 	end
 
-	HudSprite.Offset.X, HudSprite.Offset.Y = xOffset, yOffset
+	HudSprite.Offset.X, HudSprite.Offset.Y = xOffset, yOffset - 2
 
 	local pos = HudHelper.RenderHUDIcon(HudSprite, HudHelper.IconType.STAT)
 	if pos ~= nil then
 		font:DrawString(
 			string.format("%.1f%%", CurrentChance),
-			pos.X + HudSprite.Offset.X + 16,
-			pos.Y + HudSprite.Offset.Y + 1,
+			pos.X + HudSprite.Offset.X + 18,
+			pos.Y + HudSprite.Offset.Y + 3,
 			StatColor.Normal
 		)
 		if stats_change.lifespan ~= nil then
 			font:DrawString(
 				FormatDifferenceString(stats_change.difference),
-				pos.X + HudSprite.Offset.X + 16 + stats_change.offsetX,
-				pos.Y + HudSprite.Offset.Y + 1,
+				pos.X + HudSprite.Offset.X + 18 + stats_change.offsetX,
+				pos.Y + HudSprite.Offset.Y + 3,
 				stats_change.color
 			)
 		end
