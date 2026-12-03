@@ -1,3 +1,7 @@
+if not REPENTOGON then
+	return
+end
+
 ---@class ModReference
 RuneRooms = RegisterMod("Rune Rooms", 1)
 RuneRooms.API = {}
